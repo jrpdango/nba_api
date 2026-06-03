@@ -2,6 +2,7 @@ from datetime import datetime
 from typing import cast
 
 import pandas as pd
+from fastapi import FastAPI
 
 from nba_api.stats.endpoints import (
     CommonAllPlayers,
@@ -12,8 +13,11 @@ from nba_api.stats.endpoints import (
 )
 from nba_api.stats.static import teams
 
+app = FastAPI()
 
-def search_players(search_string: str):
+
+@app.get("/players/search")
+async def search_players(search_string: str):
     """Search for NBA players by name using CommonAllPlayers endpoint."""
     players = CommonAllPlayers(is_only_current_season=1)
     player_data = players.common_all_players.get_data_frame()
@@ -25,7 +29,7 @@ def search_players(search_string: str):
         .str.contains(search_lower, na=False)
     ]
 
-    return results
+    return results.to_dict(orient="records")
 
 
 def get_player_last_game_stats(

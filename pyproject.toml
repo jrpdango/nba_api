@@ -9,11 +9,11 @@ maintainers = [
     {name = "Swar Patel", email = "<swar.m.patel@gmail.com>"},
 ]
 keywords = [
-    "api", 
-    "basketball", 
-    "data", 
-    "nba", 
-    "sports", 
+    "api",
+    "basketball",
+    "data",
+    "nba",
+    "sports",
     "stats"
 ]
 classifiers = [
@@ -133,7 +133,7 @@ patch_tags = ["fix", "perf"]
 [tool.semantic_release.changelog]
 exclude_commit_patterns = [
   "^Bump .*",
-  "^Update .*", 
+  "^Update .*",
   "^Merge pull request.*"
 ]
 changelog_file = "CHANGELOG.MD"
@@ -147,3 +147,6 @@ comment_start_string = "{#"
 comment_end_string = "#}"
 trim_blocks = false
 lstrip_blocks = false
+
+[tool.fastapi]
+entrypoint = "api.main:app"
