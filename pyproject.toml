@@ -9,11 +9,11 @@ maintainers = [
     {name = "Swar Patel", email = "<swar.m.patel@gmail.com>"},
 ]
 keywords = [
-    "api", 
-    "basketball", 
-    "data", 
-    "nba", 
-    "sports", 
+    "api",
+    "basketball",
+    "data",
+    "nba",
+    "sports",
     "stats"
 ]
 classifiers = [
@@ -31,12 +31,13 @@ classifiers = [
     "Programming Language :: Python :: 3.13",
 ]
 dependencies = [
-    "fastapi[standard-no-fastapi-cloud-cli]>=0.136.3",
+    "fastapi>=0.136.3",
     "numpy >=1.26.0 ; python_version < '3.13'",
     "numpy >=2.1.0 ; python_version >= '3.13'",
     "pandas >=2.1.0; python_version < '3.12'",
     "pandas >=2.2.0 ; python_version >= '3.12'",
     "requests (>=2.32.3,<3.0.0)",
+    "uvicorn>=0.48.0",
 ]
 
 readme = "README.md"
@@ -133,7 +134,7 @@ patch_tags = ["fix", "perf"]
 [tool.semantic_release.changelog]
 exclude_commit_patterns = [
   "^Bump .*",
-  "^Update .*", 
+  "^Update .*",
   "^Merge pull request.*"
 ]
 changelog_file = "CHANGELOG.MD"
