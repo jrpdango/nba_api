@@ -89,20 +89,23 @@ def get_team_df(
     drtg = metrics.loc[metrics["TEAM_ID"] == team_id, "E_DEF_RATING"].iloc[0]
     df = merged[merged["TEAM_ID"] == team_id].copy()
     df["TEAM_DRTG"] = drtg
-    return cast(pd.DataFrame, df[
-        [
-            "PLAYER_NAME",
-            "PPG",
-            "RPG",
-            "APG",
-            "BPG",
-            "STL",
-            "TOV",
-            "USG_PCT",
-            "ORTG",
-            "TEAM_DRTG",
-        ]
-    ]).reset_index(drop=True)
+    return cast(
+        pd.DataFrame,
+        df[
+            [
+                "PLAYER_NAME",
+                "PPG",
+                "RPG",
+                "APG",
+                "BPG",
+                "STL",
+                "TOV",
+                "USG_PCT",
+                "ORTG",
+                "TEAM_DRTG",
+            ]
+        ],
+    ).reset_index(drop=True)
 
 
 def get_team_comparison(
