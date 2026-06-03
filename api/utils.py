@@ -91,6 +91,25 @@ def get_team_df(
     ).reset_index(drop=True)
 
 
+def calculate_players(team: pd.DataFrame, opponent_drtg: float) -> pd.DataFrame:
+    import math
+
+    fp = (
+        team["PPG"]
+        + 1.2 * team["RPG"]
+        + 1.5 * team["APG"]
+        + 2 * team["STL"]
+        + 2 * team["BPG"]
+        - team["TOV"]
+    ).round(1)
+
+    u = 0.85 + (team["USG_PCT"] * 0.9)
+    m = 1 + ((team["ORTG"] - opponent_drtg) / 250)
+    cost = (fp * u * m * 1.5).apply(math.ceil)
+
+    return pd.DataFrame({"PLAYER_NAME": team["PLAYER_NAME"], "FP": fp, "COST": cost})
+
+
 def get_team_comparison(
     team_id_1: int, team_id_2: int
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
