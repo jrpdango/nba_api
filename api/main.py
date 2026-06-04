@@ -35,8 +35,12 @@ if __name__ == "__main__":
         away = game["away_team"]
         home = game["home_team"]
 
-        away_drtg = metrics.loc[metrics["TEAM_ID"] == away["teamId"], "E_DEF_RATING"].iloc[0]
-        home_drtg = metrics.loc[metrics["TEAM_ID"] == home["teamId"], "E_DEF_RATING"].iloc[0]
+        away_drtg = metrics.loc[
+            metrics["TEAM_ID"] == away["teamId"], "E_DEF_RATING"
+        ].iloc[0]
+        home_drtg = metrics.loc[
+            metrics["TEAM_ID"] == home["teamId"], "E_DEF_RATING"
+        ].iloc[0]
 
         away_df = get_team_df(away["teamId"], merged, metrics)
         away_calc = calculate_players(away_df, home_drtg)
@@ -51,5 +55,4 @@ if __name__ == "__main__":
         all_results.extend([away_calc, home_calc])
 
     final_df = pd.concat(all_results, ignore_index=True)
-    final_df.to_csv("output.csv", index=False)
     print(final_df)
