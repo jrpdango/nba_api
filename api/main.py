@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from datetime import date
 
 import pandas as pd
@@ -5,9 +6,27 @@ from fastapi import FastAPI
 
 from nba_api.stats.endpoints import CommonAllPlayers
 
-from .utils import calculate_players, fetch_league_stats, get_games, get_team_df
+from .utils import (
+    calculate_costs_for_games,
+    calculate_players,
+    fetch_league_stats,
+    get_games,
+    get_team_df,
+)
 
-app = FastAPI()
+_player_costs: pd.DataFrame | None = None
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global _player_costs
+    merged, metrics = fetch_league_stats()
+    games = get_games()
+    _player_costs = calculate_costs_for_games(merged, metrics, games)
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 
 
 @app.get("/players/search")
@@ -26,9 +45,16 @@ async def search_players(search_string: str):
     return results.to_dict(orient="records")
 
 
+@app.get("/players/costs")
+async def get_player_costs():
+    if _player_costs is None:
+        return []
+    return _player_costs.to_dict(orient="records")
+
+
 if __name__ == "__main__":
     merged, metrics = fetch_league_stats()
-    games = get_games(of_date=date(2026, 1, 12))
+    games = get_games()
 
     all_results = []
     for game in games:

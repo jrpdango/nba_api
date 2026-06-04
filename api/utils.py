@@ -1,4 +1,5 @@
 from datetime import date, datetime, timedelta
+from functools import cache
 from typing import cast
 from zoneinfo import ZoneInfo
 
@@ -31,6 +32,7 @@ def _current_nba_season() -> str:
     return f"{year}-{str(year + 1)[2:]}"
 
 
+@cache
 def fetch_league_stats(season: str | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Fetch all player stats and team metrics for a season.
 
@@ -110,6 +112,38 @@ def calculate_players(team: pd.DataFrame, opponent_drtg: float) -> pd.DataFrame:
     cost = (fp * u * m * 1.5).apply(math.ceil).clip(lower=25)
 
     return pd.DataFrame({"PLAYER_NAME": team["PLAYER_NAME"], "FP": fp, "COST": cost})
+
+
+def calculate_costs_for_games(
+    merged: pd.DataFrame,
+    metrics: pd.DataFrame,
+    games: list[dict],
+) -> pd.DataFrame:
+    all_results = []
+    for game in games:
+        away = game["away_team"]
+        home = game["home_team"]
+
+        away_drtg = metrics.loc[
+            metrics["TEAM_ID"] == away["teamId"], "E_DEF_RATING"
+        ].iloc[0]
+        home_drtg = metrics.loc[
+            metrics["TEAM_ID"] == home["teamId"], "E_DEF_RATING"
+        ].iloc[0]
+
+        away_df = get_team_df(away["teamId"], merged, metrics)
+        away_calc = calculate_players(away_df, home_drtg)
+        away_calc["TEAM"] = away["teamTricode"]
+        away_calc["OPP"] = home["teamTricode"]
+
+        home_df = get_team_df(home["teamId"], merged, metrics)
+        home_calc = calculate_players(home_df, away_drtg)
+        home_calc["TEAM"] = home["teamTricode"]
+        home_calc["OPP"] = away["teamTricode"]
+
+        all_results.extend([away_calc, home_calc])
+
+    return pd.concat(all_results, ignore_index=True)
 
 
 def get_team_comparison(
