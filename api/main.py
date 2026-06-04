@@ -2,7 +2,9 @@ from contextlib import asynccontextmanager
 from datetime import date
 
 import pandas as pd
-from fastapi import FastAPI
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from apscheduler.triggers.cron import CronTrigger
+from fastapi import FastAPI, HTTPException
 
 from nba_api.stats.endpoints import CommonAllPlayers
 
@@ -15,15 +17,34 @@ from .utils import (
 )
 
 _player_costs: pd.DataFrame | None = None
+_refresh_error: str | None = None
+
+
+async def _refresh_data():
+    global _player_costs, _refresh_error
+    try:
+        fetch_league_stats.cache_clear()
+        merged, metrics = fetch_league_stats()
+        games = get_games()
+        _player_costs = calculate_costs_for_games(merged, metrics, games)
+        _refresh_error = None
+    except Exception as e:
+        _player_costs = None
+        _refresh_error = str(e)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global _player_costs
-    merged, metrics = fetch_league_stats()
-    games = get_games()
-    _player_costs = calculate_costs_for_games(merged, metrics, games)
+    await _refresh_data()
+
+    scheduler = AsyncIOScheduler()
+    scheduler.add_job(
+        _refresh_data,
+        CronTrigger(hour=10, minute=0, timezone="UTC"),  # 6pm UTC+8
+    )
+    scheduler.start()
     yield
+    scheduler.shutdown()
 
 
 app = FastAPI(lifespan=lifespan)
@@ -47,8 +68,10 @@ async def search_players(search_string: str):
 
 @app.get("/players/costs")
 async def get_player_costs():
-    if _player_costs is None:
-        return []
+    if _refresh_error is not None or _player_costs is None:
+        raise HTTPException(
+            status_code=503, detail=_refresh_error or "Data unavailable"
+        )
     return _player_costs.to_dict(orient="records")
 
 
