@@ -1,5 +1,6 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import cast
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 
@@ -7,6 +8,7 @@ from nba_api.stats.endpoints import (
     LeagueDashPlayerStats,
     PlayerCareerStats,
     PlayerGameLog,
+    ScoreboardV3,
     TeamEstimatedMetrics,
 )
 
@@ -127,3 +129,29 @@ def get_player_stats(player_id: int | str):
         "season_totals": stats.season_totals_regular_season.get_data_frame(),
         "career_totals": stats.career_totals_regular_season.get_data_frame(),
     }
+
+
+async def get_games(of_date: date | None = None):
+    """Get a list of games in a particular date. Defaults to today if no date provided."""
+    date_str = (of_date or datetime.now(ZoneInfo("America/New_York")).date()).strftime(
+        "%Y-%m-%d"
+    )
+    scoreboard = ScoreboardV3(game_date=date_str)
+    assert scoreboard.line_score is not None
+    line_score_df = scoreboard.line_score.get_data_frame()
+
+    games = []
+    for game_id, group in line_score_df.groupby("gameId", sort=False):
+        rows = group[["teamId", "teamCity", "teamName", "teamTricode"]].to_dict(
+            orient="records"
+        )
+        if len(rows) == 2:
+            games.append(
+                {
+                    "game_id": game_id,
+                    "away_team": rows[0],
+                    "home_team": rows[1],
+                }
+            )
+
+    return games
