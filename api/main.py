@@ -1,9 +1,11 @@
+from datetime import date
+
 from fastapi import FastAPI
 
 from nba_api.stats.endpoints import CommonAllPlayers
 from nba_api.stats.static import teams
 
-from .utils import calculate_players, fetch_league_stats, get_team_df
+from .utils import calculate_players, fetch_league_stats, get_games, get_team_df
 
 app = FastAPI()
 
@@ -25,15 +27,17 @@ async def search_players(search_string: str):
 
 
 if __name__ == "__main__":
-    merged, metrics = fetch_league_stats()
+    print(get_games(of_date=date(2024, 2, 12)))
 
-    for abbr in ["DEN", "NYK"]:
-        team = teams.find_team_by_abbreviation(abbr)
-        assert team is not None
-        df = get_team_df(team["id"], merged, metrics)
-        print(f"=== {team['abbreviation']} ===")
-        res = calculate_players(df, 107.7)
-        print(res)
+    # merged, metrics = fetch_league_stats()
+
+    # for abbr in ["DEN", "NYK"]:
+    #     team = teams.find_team_by_abbreviation(abbr)
+    #     assert team is not None
+    #     df = get_team_df(team["id"], merged, metrics)
+    #     print(f"=== {team['abbreviation']} ===")
+    #     res = calculate_players(df, 107.7)
+    #     print(res)
 
     # results = search_players("holmgren")
     # print(

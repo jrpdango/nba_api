@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import cast
 from zoneinfo import ZoneInfo
 
@@ -131,14 +131,16 @@ def get_player_stats(player_id: int | str):
     }
 
 
-async def get_games(of_date: date | None = None):
-    """Get a list of games in a particular date. Defaults to today if no date provided."""
-    date_str = (of_date or datetime.now(ZoneInfo("America/New_York")).date()).strftime(
-        "%Y-%m-%d"
-    )
+def get_games(of_date: date | None = None):
+    """Get a list of games on a particular date. Defaults to tomorrow if no date provided."""
+    date_str = (
+        of_date or datetime.now(ZoneInfo("America/New_York")).date() + timedelta(days=1)
+    ).strftime("%Y-%m-%d")
     scoreboard = ScoreboardV3(game_date=date_str)
     assert scoreboard.line_score is not None
     line_score_df = scoreboard.line_score.get_data_frame()
+    assert scoreboard.game_header is not None
+    game_header_df = scoreboard.game_header.get_data_frame().set_index("gameId")
 
     games = []
     for game_id, group in line_score_df.groupby("gameId", sort=False):
@@ -146,11 +148,16 @@ async def get_games(of_date: date | None = None):
             orient="records"
         )
         if len(rows) == 2:
+            utc_str = game_header_df.loc[game_id, "gameTimeUTC"]
+            unix_ts = int(
+                datetime.fromisoformat(utc_str.replace("Z", "+00:00")).timestamp()
+            )
             games.append(
                 {
                     "game_id": game_id,
                     "away_team": rows[0],
                     "home_team": rows[1],
+                    "tipoff": f"<t:{unix_ts}:f>",
                 }
             )
 
