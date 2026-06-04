@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from nba_api.stats.endpoints import (
+    BoxScoreTraditionalV3,
     LeagueDashPlayerStats,
     PlayerCareerStats,
     PlayerGameLog,
@@ -80,6 +81,7 @@ def get_team_df(
         pd.DataFrame,
         df[
             [
+                "PLAYER_ID",
                 "PLAYER_NAME",
                 "PPG",
                 "RPG",
@@ -111,7 +113,14 @@ def calculate_players(team: pd.DataFrame, opponent_drtg: float) -> pd.DataFrame:
     m = 1 + ((team["ORTG"] - opponent_drtg) / 250)
     cost = (fp * u * m * 1.5).apply(math.ceil).clip(lower=25)
 
-    return pd.DataFrame({"PLAYER_NAME": team["PLAYER_NAME"], "FP": fp, "COST": cost})
+    return pd.DataFrame(
+        {
+            "PLAYER_ID": team["PLAYER_ID"].values,
+            "PLAYER_NAME": team["PLAYER_NAME"].values,
+            "FP": fp.values,
+            "COST": cost.values,
+        }
+    )
 
 
 def calculate_costs_for_games(
@@ -143,6 +152,8 @@ def calculate_costs_for_games(
 
         all_results.extend([away_calc, home_calc])
 
+    if not all_results:
+        return pd.DataFrame(columns=["PLAYER_ID", "PLAYER_NAME", "FP", "COST", "TEAM", "OPP"])
     return pd.concat(all_results, ignore_index=True)
 
 
@@ -165,11 +176,10 @@ def get_player_stats(player_id: int | str):
     }
 
 
-def get_games(of_date: date | None = None):
+def get_games(of_date: date | None = None) -> list[dict]:
     """Get a list of games on a particular date. Defaults to tomorrow if no date provided."""
-    date_str = (
-        of_date or datetime.now(ZoneInfo("America/New_York")).date() + timedelta(days=1)
-    ).strftime("%Y-%m-%d")
+    game_date = of_date or datetime.now(ZoneInfo("America/New_York")).date() + timedelta(days=1)
+    date_str = game_date.strftime("%Y-%m-%d")
     scoreboard = ScoreboardV3(game_date=date_str)
     assert scoreboard.line_score is not None
     line_score_df = scoreboard.line_score.get_data_frame()
@@ -189,10 +199,33 @@ def get_games(of_date: date | None = None):
             games.append(
                 {
                     "game_id": game_id,
+                    "game_date": game_date.isoformat(),
                     "away_team": rows[0],
                     "home_team": rows[1],
                     "tipoff": f"<t:{unix_ts}:f>",
+                    "tipoff_ts": unix_ts,
                 }
             )
 
     return games
+
+
+def fetch_actual_fp_for_games(games: list[dict]) -> dict[int, float]:
+    """Fetch actual fantasy points for all players across the given completed games."""
+    player_fp: dict[int, float] = {}
+    for game in games:
+        try:
+            df = BoxScoreTraditionalV3(game["game_id"]).player_stats.get_data_frame()
+            for _, row in df.iterrows():
+                fp = (
+                    row["points"]
+                    + 1.2 * row["reboundsTotal"]
+                    + 1.5 * row["assists"]
+                    + 2 * row["steals"]
+                    + 2 * row["blocks"]
+                    - row["turnovers"]
+                )
+                player_fp[int(row["personId"])] = round(fp, 1)
+        except Exception:
+            continue
+    return player_fp
