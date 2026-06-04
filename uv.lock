@@ -963,6 +963,7 @@ dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
     { name = "pandas", version = "2.3.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
     { name = "pandas", version = "3.0.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.11'" },
+    { name = "python-dotenv" },
     { name = "requests" },
     { name = "supabase" },
 ]
@@ -975,6 +976,7 @@ requires-dist = [
     { name = "numpy", marker = "python_full_version >= '3.13'", specifier = ">=2.1.0" },
     { name = "pandas", marker = "python_full_version < '3.12'", specifier = ">=2.1.0" },
     { name = "pandas", marker = "python_full_version >= '3.12'", specifier = ">=2.2.0" },
+    { name = "python-dotenv", specifier = ">=1.2.2" },
     { name = "requests", specifier = ">=2.32.3,<3.0.0" },
     { name = "supabase", specifier = ">=2.30.1" },
 ]

@@ -1,3 +1,4 @@
+import os
 from contextlib import asynccontextmanager
 from datetime import date, datetime, timezone
 
@@ -5,6 +6,7 @@ import httpx
 import pandas as pd
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
+from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
@@ -17,6 +19,8 @@ from .utils import (
     fetch_league_stats,
     get_games,
 )
+
+load_dotenv()
 
 _player_costs: pd.DataFrame | None = None
 _current_games: list[dict] | None = None
@@ -33,6 +37,10 @@ class RosterSubmission(BaseModel):
 class GuildRegistration(BaseModel):
     guild_id: str
     webhook_url: str
+
+
+class TokenExchange(BaseModel):
+    code: str
 
 
 def _format_results_message(game_date: date, rosters: list[dict]) -> str:
@@ -85,7 +93,9 @@ async def _refresh_data():
         games = get_games()
         _player_costs = calculate_costs_for_games(merged, metrics, games)
         _current_games = games
-        _current_game_date = date.fromisoformat(games[0]["game_date"]) if games else None
+        _current_game_date = (
+            date.fromisoformat(games[0]["game_date"]) if games else None
+        )
         _refresh_error = None
     except Exception as e:
         _player_costs = None
@@ -146,10 +156,14 @@ async def get_games_today():
 @app.post("/roster")
 async def submit_roster(body: RosterSubmission):
     if _player_costs is None or _current_games is None or _current_game_date is None:
-        raise HTTPException(status_code=503, detail=_refresh_error or "Data unavailable")
+        raise HTTPException(
+            status_code=503, detail=_refresh_error or "Data unavailable"
+        )
 
     if len(body.player_ids) != 5:
-        raise HTTPException(status_code=422, detail="Roster must have exactly 5 players")
+        raise HTTPException(
+            status_code=422, detail="Roster must have exactly 5 players"
+        )
 
     costs_by_id = _player_costs.set_index("PLAYER_ID")["COST"].to_dict()
 
@@ -179,7 +193,9 @@ async def submit_roster(body: RosterSubmission):
 @app.get("/roster")
 async def get_roster(discord_user_id: str, guild_id: str):
     if _player_costs is None or _current_game_date is None:
-        raise HTTPException(status_code=503, detail=_refresh_error or "Data unavailable")
+        raise HTTPException(
+            status_code=503, detail=_refresh_error or "Data unavailable"
+        )
 
     rosters = db.get_rosters_for_date(_current_game_date)
     roster = next(
@@ -216,6 +232,23 @@ async def get_roster(discord_user_id: str, guild_id: str):
         "total_cost": sum(p["cost"] or 0 for p in players),
         "total_fp": roster.get("total_fp"),
     }
+
+
+@app.post("/auth/token")
+async def exchange_token(body: TokenExchange):
+    async with httpx.AsyncClient() as client:
+        resp = await client.post(
+            "https://discord.com/api/oauth2/token",
+            data={
+                "client_id": os.environ["DISCORD_CLIENT_ID"],
+                "client_secret": os.environ["DISCORD_CLIENT_SECRET"],
+                "grant_type": "authorization_code",
+                "code": body.code,
+            },
+        )
+    if not resp.is_success:
+        raise HTTPException(status_code=502, detail="Discord token exchange failed")
+    return {"access_token": resp.json()["access_token"]}
 
 
 @app.post("/guilds/register")
