@@ -107,7 +107,7 @@ def calculate_players(team: pd.DataFrame, opponent_drtg: float) -> pd.DataFrame:
 
     u = 0.85 + (team["USG_PCT"] * 0.9)
     m = 1 + ((team["ORTG"] - opponent_drtg) / 250)
-    cost = (fp * u * m * 1.5).apply(math.ceil)
+    cost = (fp * u * m * 1.5).apply(math.ceil).clip(lower=25)
 
     return pd.DataFrame({"PLAYER_NAME": team["PLAYER_NAME"], "FP": fp, "COST": cost})
 

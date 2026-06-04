@@ -1,9 +1,9 @@
 from datetime import date
 
+import pandas as pd
 from fastapi import FastAPI
 
 from nba_api.stats.endpoints import CommonAllPlayers
-from nba_api.stats.static import teams
 
 from .utils import calculate_players, fetch_league_stats, get_games, get_team_df
 
@@ -27,32 +27,29 @@ async def search_players(search_string: str):
 
 
 if __name__ == "__main__":
-    print(get_games(of_date=date(2024, 2, 12)))
+    merged, metrics = fetch_league_stats()
+    games = get_games(of_date=date(2026, 1, 12))
 
-    # merged, metrics = fetch_league_stats()
+    all_results = []
+    for game in games:
+        away = game["away_team"]
+        home = game["home_team"]
 
-    # for abbr in ["DEN", "NYK"]:
-    #     team = teams.find_team_by_abbreviation(abbr)
-    #     assert team is not None
-    #     df = get_team_df(team["id"], merged, metrics)
-    #     print(f"=== {team['abbreviation']} ===")
-    #     res = calculate_players(df, 107.7)
-    #     print(res)
+        away_drtg = metrics.loc[metrics["TEAM_ID"] == away["teamId"], "E_DEF_RATING"].iloc[0]
+        home_drtg = metrics.loc[metrics["TEAM_ID"] == home["teamId"], "E_DEF_RATING"].iloc[0]
 
-    # results = search_players("holmgren")
-    # print(
-    #     results[["PERSON_ID", "DISPLAY_FIRST_LAST", "TEAM_ABBREVIATION", "PLAYER_SLUG"]]
-    # )
-    # if len(results) == 1:
-    #     player_id = results["PERSON_ID"].iloc[0]
-    #     print(
-    #         get_player_stats(player_id)["career_totals"].drop(
-    #             columns=["LEAGUE_ID", "TEAM_ID"]
-    #         )
-    #     )
+        away_df = get_team_df(away["teamId"], merged, metrics)
+        away_calc = calculate_players(away_df, home_drtg)
+        away_calc["TEAM"] = away["teamTricode"]
+        away_calc["OPP"] = home["teamTricode"]
 
-    #     last = get_player_last_game_stats(player_id, "Playoffs")
-    #     print(last[["GAME_DATE", "MATCHUP", "PTS", "REB", "AST", "STL", "BLK", "MIN"]])
-    #     print(
-    #         f"IMAGE URL: https://cdn.nba.com/headshots/nba/latest/1040x760/{player_id}.png"
-    #     )
+        home_df = get_team_df(home["teamId"], merged, metrics)
+        home_calc = calculate_players(home_df, away_drtg)
+        home_calc["TEAM"] = home["teamTricode"]
+        home_calc["OPP"] = away["teamTricode"]
+
+        all_results.extend([away_calc, home_calc])
+
+    final_df = pd.concat(all_results, ignore_index=True)
+    final_df.to_csv("output.csv", index=False)
+    print(final_df)
