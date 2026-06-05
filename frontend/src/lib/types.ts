@@ -40,3 +40,10 @@ export interface Roster {
   total_cost: number;
   total_fp: number | null;
 }
+
+export interface LeaderboardEntry {
+  discord_user_id: string;
+  total_fp: number;
+  games_played: number;
+  week_start?: string;
+}

@@ -1,4 +1,5 @@
 import { DiscordSDK } from "@discord/embedded-app-sdk";
+import { setAuthToken } from "./api";
 
 const clientId = import.meta.env.VITE_DISCORD_CLIENT_ID as string;
 
@@ -32,7 +33,13 @@ export async function initDiscord(): Promise<DiscordAuth> {
     throw new Error("Failed to exchange Discord auth code");
   }
 
-  const { access_token } = await tokenRes.json();
+  const { access_token, supabase_access_token } = await tokenRes.json();
+
+  if (!supabase_access_token) {
+    throw new Error("Failed to establish Supabase session: no token returned");
+  }
+
+  setAuthToken(supabase_access_token);
 
   const auth = await discordSdk.commands.authenticate({ access_token });
 

@@ -7,7 +7,7 @@ import pandas as pd
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel
 
 from nba_api.stats.endpoints import CommonAllPlayers
@@ -90,7 +90,7 @@ async def _refresh_data():
     try:
         fetch_league_stats.cache_clear()
         merged, metrics = fetch_league_stats()
-        games = get_games()
+        games = get_games(of_date=date(2024, 1, 12))
         _player_costs = calculate_costs_for_games(merged, metrics, games)
         _current_games = games
         _current_game_date = (
@@ -154,11 +154,25 @@ async def get_games_today():
 
 
 @app.post("/roster")
-async def submit_roster(body: RosterSubmission):
+async def submit_roster(
+    body: RosterSubmission, authorization: str | None = Header(None)
+):
     if _player_costs is None or _current_games is None or _current_game_date is None:
         raise HTTPException(
             status_code=503, detail=_refresh_error or "Data unavailable"
         )
+
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Missing authorization")
+
+    jwt = authorization.removeprefix("Bearer ")
+    try:
+        supabase_user_id, token_discord_id = db.validate_token(jwt)
+    except ValueError:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+
+    if token_discord_id and token_discord_id != body.discord_user_id:
+        raise HTTPException(status_code=403, detail="User ID mismatch")
 
     if len(body.player_ids) != 5:
         raise HTTPException(
@@ -185,7 +199,11 @@ async def submit_roster(body: RosterSubmission):
         raise HTTPException(status_code=422, detail="Draft window has closed")
 
     roster = db.upsert_roster(
-        body.discord_user_id, body.guild_id, _current_game_date, body.player_ids
+        body.discord_user_id,
+        body.guild_id,
+        _current_game_date,
+        body.player_ids,
+        supabase_user_id,
     )
     return roster
 
@@ -246,9 +264,51 @@ async def exchange_token(body: TokenExchange):
                 "code": body.code,
             },
         )
-    if not resp.is_success:
-        raise HTTPException(status_code=502, detail="Discord token exchange failed")
-    return {"access_token": resp.json()["access_token"]}
+        if not resp.is_success:
+            raise HTTPException(status_code=502, detail="Discord token exchange failed")
+
+        discord_access_token = resp.json()["access_token"]
+
+        user_resp = await client.get(
+            "https://discord.com/api/users/@me",
+            headers={"Authorization": f"Bearer {discord_access_token}"},
+        )
+        if not user_resp.is_success:
+            raise HTTPException(
+                status_code=502, detail="Failed to fetch Discord user info"
+            )
+
+        discord_user = user_resp.json()
+
+    hashed_token = db.upsert_auth_user(
+        discord_user["id"], discord_user.get("username", "")
+    )
+
+    async with httpx.AsyncClient() as client:
+        verify_resp = await client.post(
+            f"{os.environ['SUPABASE_URL']}/auth/v1/verify",
+            json={"token_hash": hashed_token, "type": "magiclink"},
+            headers={"apikey": os.environ["SUPABASE_SECRET_KEY"]},
+        )
+    if not verify_resp.is_success:
+        raise HTTPException(status_code=502, detail="Failed to create Supabase session")
+
+    session = verify_resp.json()
+    return {
+        "access_token": discord_access_token,
+        "supabase_access_token": session["access_token"],
+        "supabase_refresh_token": session["refresh_token"],
+    }
+
+
+@app.get("/leaderboard/weekly")
+async def get_weekly_leaderboard():
+    return db.get_leaderboard_weekly()
+
+
+@app.get("/leaderboard/lifetime")
+async def get_lifetime_leaderboard():
+    return db.get_leaderboard_lifetime()
 
 
 @app.post("/guilds/register")

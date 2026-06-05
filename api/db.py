@@ -1,4 +1,5 @@
 import os
+from contextlib import suppress
 from datetime import date
 
 from supabase import Client, create_client
@@ -9,12 +10,50 @@ _client: Client | None = None
 def get_client() -> Client:
     global _client
     if _client is None:
-        _client = create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_KEY"])
+        # Service role key bypasses RLS — backend is a trusted server
+        _client = create_client(
+            os.environ["SUPABASE_URL"], os.environ["SUPABASE_SECRET_KEY"]
+        )
     return _client
 
 
+def upsert_auth_user(discord_user_id: str, username: str) -> str:
+    """Create or find the Supabase auth user for a Discord user. Returns hashed_token for session creation."""
+    email = f"{discord_user_id}@discord.invalid"
+    admin = get_client().auth.admin
+    with suppress(Exception):
+        admin.create_user(
+            {
+                "email": email,
+                "email_confirm": True,
+                "user_metadata": {"discord_user_id": discord_user_id},
+            }
+        )
+    result = admin.generate_link(
+        {
+            "type": "magiclink",
+            "email": email,
+        }
+    )
+    return result.properties.hashed_token
+
+
+def validate_token(jwt: str) -> tuple[str, str]:
+    """Validate a Supabase JWT. Returns (supabase_user_id, discord_user_id) or raises ValueError."""
+    response = get_client().auth.get_user(jwt)
+    if response is None or response.user is None:
+        raise ValueError("Invalid token")
+    user = response.user
+    discord_user_id = (user.user_metadata or {}).get("discord_user_id", "")
+    return str(user.id), discord_user_id
+
+
 def upsert_roster(
-    discord_user_id: str, guild_id: str, game_date: date, player_ids: list[int]
+    discord_user_id: str,
+    guild_id: str,
+    game_date: date,
+    player_ids: list[int],
+    supabase_user_id: str,
 ) -> dict:
     result = (
         get_client()
@@ -25,6 +64,7 @@ def upsert_roster(
                 "guild_id": guild_id,
                 "game_date": game_date.isoformat(),
                 "player_ids": player_ids,
+                "supabase_user_id": supabase_user_id,
             },
             on_conflict="discord_user_id,guild_id,game_date",
         )
@@ -80,3 +120,13 @@ def get_guilds_for_date(game_date: date) -> dict[str, str]:
         .execute()
     )
     return {g["guild_id"]: g["webhook_url"] for g in guilds.data}
+
+
+def get_leaderboard_weekly() -> list[dict]:
+    result = get_client().table("weekly_leaderboard").select("*").execute()
+    return result.data
+
+
+def get_leaderboard_lifetime() -> list[dict]:
+    result = get_client().table("lifetime_leaderboard").select("*").execute()
+    return result.data

@@ -1,10 +1,22 @@
-import type { Game, PlayerCost, Roster } from "./types";
+import type { Game, LeaderboardEntry, PlayerCost, Roster } from "./types";
 
 const BASE =
   (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "/api";
 
+let _authToken: string | null = null;
+
+export function setAuthToken(token: string): void {
+  _authToken = token;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, init);
+  const headers: Record<string, string> = {
+    ...(init?.headers as Record<string, string>),
+  };
+  if (_authToken) {
+    headers["Authorization"] = `Bearer ${_authToken}`;
+  }
+  const res = await fetch(`${BASE}${path}`, { ...init, headers });
   if (!res.ok) {
     const detail = await res
       .json()
@@ -39,4 +51,12 @@ export function getRoster(userId: string, guildId: string): Promise<Roster> {
   return request<Roster>(
     `/roster?discord_user_id=${userId}&guild_id=${guildId}`,
   );
+}
+
+export function getWeeklyLeaderboard(): Promise<LeaderboardEntry[]> {
+  return request<LeaderboardEntry[]>("/leaderboard/weekly");
+}
+
+export function getLifetimeLeaderboard(): Promise<LeaderboardEntry[]> {
+  return request<LeaderboardEntry[]>("/leaderboard/lifetime");
 }
